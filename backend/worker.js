@@ -284,18 +284,29 @@ export default {
         user.totalEarned += foxBonus;
       }
 
-      // Точный учёт собранных яиц по породам (с античит-лимитом)
+      // Точный учёт собранных яиц по породам (с фолбэком на eggsCollected для старого кэша)
       const byBreed = delta.eggsByBreed || {};
       const mult = getPriceMult(user);
       let collectedCount = 0;
       let collectedValue = 0;
 
-      for (const breedId of ['ryaba', 'khokhlatka', 'golden']) {
-        const owned = user.chickens[breedId] || 0;
-        const maxForBreed = Math.max(5, Math.ceil((elapsedSec / 6) * owned + 8));
-        const count = Math.min(maxForBreed, Math.max(0, Math.floor(byBreed[breedId] || 0)));
-        collectedCount += count;
-        collectedValue += Math.round(count * BREEDS[breedId].eggValue * mult);
+      const hasByBreed = (byBreed.ryaba || 0) + (byBreed.khokhlatka || 0) + (byBreed.golden || 0) > 0;
+      if (hasByBreed) {
+        for (const breedId of ['ryaba', 'khokhlatka', 'golden']) {
+          const owned = user.chickens[breedId] || 0;
+          const maxForBreed = Math.max(5, Math.ceil((elapsedSec / 6) * owned + 8));
+          const count = Math.min(maxForBreed, Math.max(0, Math.floor(byBreed[breedId] || 0)));
+          collectedCount += count;
+          collectedValue += Math.round(count * BREEDS[breedId].eggValue * mult);
+        }
+      } else if ((delta.eggsCollected || 0) > 0) {
+        const maxTotal = Math.max(15, Math.ceil((elapsedSec / 6) * Math.max(1, totalChickens) + 20));
+        collectedCount = Math.min(maxTotal, Math.max(0, Math.floor(delta.eggsCollected || 0)));
+        const avgVal =
+          ((user.chickens.ryaba * 8 + user.chickens.khokhlatka * 20 + user.chickens.golden * 56) /
+            Math.max(1, totalChickens)) *
+          mult;
+        collectedValue = Math.round(collectedCount * avgVal);
       }
 
       user.basketEggs += collectedCount;

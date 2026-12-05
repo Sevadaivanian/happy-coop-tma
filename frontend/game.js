@@ -901,8 +901,23 @@ class HappyCoopGame {
 
     const res = await syncActions(payload, keepalive);
     if (res && res.ok && res.state) {
+      // Сохраняем локальные изменения, накопленные за время запроса
+      const extraEggs =
+        (this.pendingDelta.eggsByBreed.ryaba || 0) +
+        (this.pendingDelta.eggsByBreed.khokhlatka || 0) +
+        (this.pendingDelta.eggsByBreed.golden || 0);
       this.state = res.state;
+      this.state.basketEggs += extraEggs;
       this.updateHUD();
+    } else if (!keepalive) {
+      // Возвращаем дельту при временной ошибке сети
+      this.pendingDelta.eggsByBreed.ryaba += payload.delta.eggsByBreed.ryaba || 0;
+      this.pendingDelta.eggsByBreed.khokhlatka += payload.delta.eggsByBreed.khokhlatka || 0;
+      this.pendingDelta.eggsByBreed.golden += payload.delta.eggsByBreed.golden || 0;
+      this.pendingDelta.eggsSold += payload.delta.eggsSold || 0;
+      this.pendingDelta.coinsEarned += payload.delta.coinsEarned || 0;
+      this.pendingDelta.foxesChased += payload.delta.foxesChased || 0;
+      this.pendingDelta.feedBought += payload.delta.feedBought || 0;
     }
   }
 
