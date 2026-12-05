@@ -18,6 +18,67 @@ function hapticNotify(type = 'success') {
   } catch (_) {}
 }
 
+class SoundFX {
+  constructor() {
+    this.muted = localStorage.getItem('happy_coop_muted') === '1';
+    this.ctx = null;
+  }
+
+  ensureCtx() {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  tone(freq, duration, type = 'sine', gainVal = 0.08, slideTo = null) {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  eggPop() {
+    this.tone(520, 0.09, 'sine', 0.08, 860);
+  }
+
+  coinSell() {
+    this.tone(880, 0.08, 'triangle', 0.08);
+    setTimeout(() => this.tone(1320, 0.14, 'triangle', 0.08), 65);
+  }
+
+  feedPour() {
+    this.tone(300, 0.1, 'triangle', 0.06, 440);
+  }
+
+  foxAlert() {
+    this.tone(240, 0.14, 'sawtooth', 0.06, 170);
+    setTimeout(() => this.tone(240, 0.14, 'sawtooth', 0.06, 170), 160);
+  }
+
+  upgradeBuy() {
+    this.tone(440, 0.08, 'sine', 0.07, 660);
+    setTimeout(() => this.tone(660, 0.12, 'sine', 0.07, 990), 80);
+  }
+}
+
+const sfx = new SoundFX();
+
 const BREEDS = {
   ryaba: {
     id: 'ryaba',
@@ -69,6 +130,11 @@ const UPGRADES = {
     name: 'Качество корма',
     desc: '+20% к цене продажи всех яиц за уровень',
     baseCost: 130,
+  },
+  autoFeeder: {
+    name: 'Авто-кормушка',
+    desc: 'Автоматически пополняет зерно в офлайне',
+    baseCost: 320,
   },
 };
 
@@ -284,10 +350,18 @@ class Chicken {
     }
   }
 
-  draw(ctx, time) {
+  draw(ctx, time, feedAvailable) {
     const b = BREEDS[this.breedId];
     const bob = this.state === 'walk' || this.state === 'eat' ? Math.abs(Math.sin(this.walkPhase)) * 3 : 0;
     const tilt = this.state === 'peck' ? Math.sin(time * 12) * 0.28 + 0.25 : 0;
+
+    if (this.hunger < 30 && feedAvailable <= 0) {
+      ctx.save();
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🌾', this.x, this.y - 24 - Math.sin(time * 4) * 2);
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(this.x, this.y - bob);
@@ -529,7 +603,7 @@ class HappyCoopGame {
     this.nextFoxTimer = 45 + Math.random() * 40;
 
     this.pendingDelta = {
-      eggsCollected: 0,
+      eggsByBreed: { ryaba: 0, khokhlatka: 0, golden: 0 },
       eggsSold: 0,
       coinsEarned: 0,
       foxesChased: 0,
@@ -610,8 +684,12 @@ class HappyCoopGame {
     this.lastTime = performance.now();
     requestAnimationFrame((t) => this.loop(t));
 
-    // Авто-синхронизация каждые 15 секунд
+    // Авто-синхронизация каждые 15 секунд и при сворачивании/закрытии
     setInterval(() => this.flushSync(), 15000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.flushSync(null, null, true);
+    });
+    window.addEventListener('pagehide', () => this.flushSync(null, null, true));
   }
 
   rebuildChickens() {
@@ -628,6 +706,16 @@ class HappyCoopGame {
     document.getElementById('btn-feed').addEventListener('click', () => this.onRefillFeed());
     document.getElementById('btn-sell').addEventListener('click', () => this.onSellEggs());
     document.getElementById('btn-close-drawer').addEventListener('click', () => this.closeDrawer());
+
+    const soundBtn = document.getElementById('btn-sound');
+    if (soundBtn) {
+      soundBtn.textContent = sfx.muted ? '🔇' : '🔊';
+      soundBtn.addEventListener('click', () => {
+        sfx.muted = !sfx.muted;
+        localStorage.setItem('happy_coop_muted', sfx.muted ? '1' : '0');
+        soundBtn.textContent = sfx.muted ? '🔇' : '🔊';
+      });
+    }
 
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -672,6 +760,7 @@ class HappyCoopGame {
         this.state.totalEarned += bonus;
         this.pendingDelta.foxesChased += 1;
         this.pendingDelta.coinsEarned += bonus;
+        this.bumpQuest('chase_fox', 1);
         this.texts.push(new FloatingText(this.fox.x, this.fox.y - 16, `Лиса прогнана! +${bonus} 🪙`, '#fde047'));
         hapticNotify('success');
         this.updateHUD();
@@ -704,6 +793,7 @@ class HappyCoopGame {
     if (egg.collecting) return;
     egg.collecting = true;
     haptic('light');
+    sfx.eggPop();
   }
 
   spawnEgg(x, y, breedId) {
@@ -736,7 +826,9 @@ class HappyCoopGame {
     this.state.coins -= cost;
     this.state.feed = cap;
     this.pendingDelta.feedBought += 1;
+    this.bumpQuest('feed_coop', 1);
     haptic('medium');
+    sfx.feedPour();
     for (let i = 0; i < 8; i++) this.particles.push(new Particle(this.troughPos.x, this.troughPos.y, '#fde047'));
     this.texts.push(
       new FloatingText(this.troughPos.x, this.troughPos.y - 10, cost === 0 ? 'Бесплатно! +Корм' : `-${cost} 🪙`, '#bef264')
@@ -761,23 +853,39 @@ class HappyCoopGame {
     this.pendingDelta.coinsEarned += earned;
 
     hapticNotify('success');
+    sfx.coinSell();
     this.texts.push(new FloatingText(this.basketPos.x - 10, this.basketPos.y - 20, `+${earned} 🪙`, '#fde047'));
     for (let i = 0; i < 10; i++) this.particles.push(new Particle(this.basketPos.x, this.basketPos.y, '#fde047'));
     this.updateHUD();
     this.flushSync();
   }
 
-  async flushSync(extraPurchase = null) {
+  bumpQuest(id, amt) {
+    const q = this.state?.daily?.quests?.find((item) => item.id === id);
+    if (q) q.progress = Math.min(q.target, q.progress + amt);
+  }
+
+  async flushSync(extraPurchase = null, claimQuestId = null, keepalive = false) {
     if (!this.state) return;
     saveLocalState(this.state);
 
     const payload = {
-      delta: { ...this.pendingDelta },
+      delta: {
+        ...this.pendingDelta,
+        eggsByBreed: { ...this.pendingDelta.eggsByBreed },
+      },
       purchase: extraPurchase,
+      claimQuestId,
     };
-    this.pendingDelta = { eggsCollected: 0, eggsSold: 0, coinsEarned: 0, foxesChased: 0, feedBought: 0 };
+    this.pendingDelta = {
+      eggsByBreed: { ryaba: 0, khokhlatka: 0, golden: 0 },
+      eggsSold: 0,
+      coinsEarned: 0,
+      foxesChased: 0,
+      feedBought: 0,
+    };
 
-    const res = await syncActions(payload);
+    const res = await syncActions(payload, keepalive);
     if (res && res.ok && res.state) {
       this.state = res.state;
       this.updateHUD();
@@ -835,8 +943,30 @@ class HappyCoopGame {
       const feederCost = getUpgradeCost('feeder', this.state.upgrades.feederLevel);
       const dogCost = getUpgradeCost('dog', this.state.upgrades.dogLevel);
       const qualCost = getUpgradeCost('quality', this.state.upgrades.feedQualityLevel);
+      const autoFeederLevel = this.state.upgrades.autoFeederLevel || 0;
+      const autoFeederCost = getUpgradeCost('autoFeeder', autoFeederLevel);
+
+      const quests = this.state.daily?.quests || [];
+      const streak = this.state.daily?.streak || 1;
+      const questsHtml = quests.length
+        ? `<div class="quest-card">
+            <div class="shop-item-title">📋 Ежедневные задания (Серия: ${streak} дн.)</div>
+            ${quests
+              .map(
+                (q) => `
+              <div class="quest-row">
+                <span>${q.title} (${q.progress}/${q.target})</span>
+                <button class="buy-btn" data-claim-quest="${q.id}" ${q.claimed || q.progress < q.target ? 'disabled' : ''}>
+                  ${q.claimed ? '✅' : `+${q.reward} 🪙`}
+                </button>
+              </div>`
+              )
+              .join('')}
+          </div>`
+        : '';
 
       this.drawerBody.innerHTML = `
+        ${questsHtml}
         ${breedCards}
         <div class="shop-item">
           <div class="shop-item-info">
@@ -847,10 +977,19 @@ class HappyCoopGame {
         </div>
         <div class="shop-item">
           <div class="shop-item-info">
+            <div class="shop-item-title">🤖 ${UPGRADES.autoFeeder.name}</div>
+            <div class="shop-item-desc">${UPGRADES.autoFeeder.desc}</div>
+          </div>
+          <button class="buy-btn" data-buy-upg="autoFeeder" ${autoFeederLevel >= 1 || this.state.coins < autoFeederCost ? 'disabled' : ''}>
+            ${autoFeederLevel >= 1 ? 'Куплена ✅' : `${autoFeederCost} 🪙`}
+          </button>
+        </div>
+        <div class="shop-item">
+          <div class="shop-item-info">
             <div class="shop-item-title">🐕 ${UPGRADES.dog.name} (Ур.${this.state.upgrades.dogLevel})</div>
             <div class="shop-item-desc">${UPGRADES.dog.desc}</div>
           </div>
-          <button class="buy-btn" data-buy-upg="dog" ${this.state.coins >= dogCost || this.state.upgrades.dogLevel >= 1 ? (this.state.upgrades.dogLevel >= 1 ? 'disabled' : '') : 'disabled'}>
+          <button class="buy-btn" data-buy-upg="dog" ${this.state.upgrades.dogLevel >= 1 || this.state.coins < dogCost ? 'disabled' : ''}>
             ${this.state.upgrades.dogLevel >= 1 ? 'Куплен ✅' : `${dogCost} 🪙`}
           </button>
         </div>
@@ -863,6 +1002,9 @@ class HappyCoopGame {
         </div>
       `;
 
+      this.drawerBody.querySelectorAll('[data-claim-quest]').forEach((btn) => {
+        btn.addEventListener('click', () => this.claimQuest(btn.dataset.claimQuest));
+      });
       this.drawerBody.querySelectorAll('[data-buy-chicken]').forEach((btn) => {
         btn.addEventListener('click', () => this.buyChicken(btn.dataset.buyChicken));
       });
@@ -916,6 +1058,19 @@ class HappyCoopGame {
     }
   }
 
+  claimQuest(questId) {
+    const q = this.state?.daily?.quests?.find((item) => item.id === questId);
+    if (!q || q.claimed || q.progress < q.target) return;
+    q.claimed = true;
+    this.state.coins += q.reward;
+    this.state.totalEarned += q.reward;
+    hapticNotify('success');
+    sfx.coinSell();
+    this.updateHUD();
+    this.renderDrawer();
+    this.flushSync(null, questId);
+  }
+
   buyChicken(breedId) {
     const owned = this.state.chickens[breedId] || 0;
     const cost = getChickenCost(breedId, owned);
@@ -925,6 +1080,7 @@ class HappyCoopGame {
     this.state.chickens[breedId] = owned + 1;
     this.chickens.push(new Chicken(breedId, this.bounds));
     hapticNotify('success');
+    sfx.upgradeBuy();
     this.updateHUD();
     this.renderDrawer();
     this.flushSync({ type: 'chicken', id: breedId });
@@ -948,8 +1104,15 @@ class HappyCoopGame {
       if (this.state.coins < cost) return;
       this.state.coins -= cost;
       this.state.upgrades.feedQualityLevel += 1;
+    } else if (key === 'autoFeeder') {
+      if ((this.state.upgrades.autoFeederLevel || 0) >= 1) return;
+      const cost = getUpgradeCost('autoFeeder', 0);
+      if (this.state.coins < cost) return;
+      this.state.coins -= cost;
+      this.state.upgrades.autoFeederLevel = 1;
     }
     hapticNotify('success');
+    sfx.upgradeBuy();
     this.updateHUD();
     this.renderDrawer();
     this.flushSync({ type: 'upgrade', id: key });
@@ -980,7 +1143,9 @@ class HappyCoopGame {
       egg.update(dt, this.basketPos, (arrived) => {
         this.state.basketEggs += 1;
         this.state.basketValue += arrived.value;
-        this.pendingDelta.eggsCollected += 1;
+        this.pendingDelta.eggsByBreed[arrived.breedId] =
+          (this.pendingDelta.eggsByBreed[arrived.breedId] || 0) + 1;
+        this.bumpQuest('collect_eggs', 1);
         this.particles.push(new Particle(this.basketPos.x, this.basketPos.y, BREEDS[arrived.breedId].eggColor));
         this.updateHUD();
       })
@@ -993,6 +1158,7 @@ class HappyCoopGame {
         this.fox = new Fox(this.bounds);
         this.showToast('🦊 Внимание! Рыжая Лиса крадётся в загон!');
         hapticNotify('warning');
+        sfx.foxAlert();
       }
     } else {
       const target = this.eggs[0] || this.chickens[0] || this.basketPos;
@@ -1061,11 +1227,44 @@ class HappyCoopGame {
     // 5. Яйца, курицы, пёс, лиса
     for (const egg of this.eggs) egg.draw(ctx);
     const sortedChickens = [...this.chickens].sort((a, b) => a.y - b.y);
-    for (const c of sortedChickens) c.draw(ctx, timeSec);
+    for (const c of sortedChickens) c.draw(ctx, timeSec, this.state.feed);
     if (this.dog) this.dog.draw(ctx);
     if (this.fox) this.fox.draw(ctx);
 
-    // 6. Частицы и всплывающий текст
+    // 6. Смена дня и ночи (90-секундный цикл) + свет фонаря и светлячки ночью
+    const nightFactor = Math.max(0, Math.sin((timeSec / 90) * Math.PI * 2 - Math.PI / 2) * 0.42);
+    if (nightFactor > 0.02) {
+      ctx.fillStyle = `rgba(10, 18, 45, ${nightFactor.toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+
+      // Тёплый свет фонаря у амбара
+      const lanternGrad = ctx.createRadialGradient(
+        this.basketPos.x,
+        this.basketPos.y - 24,
+        4,
+        this.basketPos.x,
+        this.basketPos.y - 24,
+        95
+      );
+      lanternGrad.addColorStop(0, `rgba(253, 224, 71, ${(nightFactor * 1.1).toFixed(3)})`);
+      lanternGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = lanternGrad;
+      ctx.beginPath();
+      ctx.arc(this.basketPos.x, this.basketPos.y - 24, 95, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Светлячки
+      for (let i = 0; i < 6; i++) {
+        const fx = this.bounds.left + ((Math.sin(timeSec * 0.7 + i * 2.1) + 1) / 2) * this.bounds.width;
+        const fy = this.bounds.top + ((Math.cos(timeSec * 0.5 + i * 1.7) + 1) / 2) * this.bounds.height;
+        ctx.fillStyle = `rgba(253, 224, 71, ${(0.5 + Math.sin(timeSec * 5 + i) * 0.4).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 7. Частицы и всплывающий текст
     for (const p of this.particles) p.draw(ctx);
     for (const t of this.texts) t.draw(ctx);
   }

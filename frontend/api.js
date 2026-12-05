@@ -29,8 +29,17 @@ export function defaultLocalState() {
     basketValue: 0,
     feed: 15,
     chickens: { ryaba: 1, khokhlatka: 0, golden: 0 },
-    upgrades: { feederLevel: 1, dogLevel: 0, feedQualityLevel: 1 },
+    upgrades: { feederLevel: 1, dogLevel: 0, feedQualityLevel: 1, autoFeederLevel: 0 },
     referrals: [],
+    daily: {
+      date: new Date().toISOString().slice(0, 10),
+      streak: 1,
+      quests: [
+        { id: 'collect_eggs', title: 'Собери 25 яиц', target: 25, progress: 0, reward: 60, claimed: false },
+        { id: 'feed_coop', title: 'Насыпь корм 3 раза', target: 3, progress: 0, reward: 45, claimed: false },
+        { id: 'chase_fox', title: 'Прогони 1 лису', target: 1, progress: 0, reward: 80, claimed: false },
+      ],
+    },
     lastActiveAt: Date.now(),
   };
 }
@@ -84,10 +93,11 @@ export async function initSession() {
   }
 }
 
-export async function syncActions(payload) {
+export async function syncActions(payload, keepalive = false) {
   try {
     const data = await request('/api/sync', {
       method: 'POST',
+      keepalive,
       body: JSON.stringify(payload),
     });
     if (data.state) saveLocalState(data.state);

@@ -81,6 +81,39 @@ body {
   border-color: var(--gold);
 }
 
+.hud-sound {
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  border: 2px solid var(--wood-light);
+  border-radius: 16px;
+  padding: 6px 10px;
+  font-size: 15px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: var(--shadow);
+}
+
+.quest-card {
+  background: #fef9c3;
+  border: 2px solid #eab308;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quest-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
 /* Быстрые действия */
 .quick-actions {
   position: absolute;

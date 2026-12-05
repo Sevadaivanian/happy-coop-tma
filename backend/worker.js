@@ -14,7 +14,42 @@ const UPGRADE_BASE = {
   feeder: 75,
   dog: 220,
   quality: 130,
+  autoFeeder: 320,
 };
+
+function todayKey(now = Date.now()) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+function createDailyState(dateStr, streak = 1) {
+  return {
+    date: dateStr,
+    streak,
+    quests: [
+      { id: 'collect_eggs', title: 'Собери 25 яиц', target: 25, progress: 0, reward: 60, claimed: false },
+      { id: 'feed_coop', title: 'Насыпь корм 3 раза', target: 3, progress: 0, reward: 45, claimed: false },
+      { id: 'chase_fox', title: 'Прогони 1 лису', target: 1, progress: 0, reward: 80, claimed: false },
+    ],
+  };
+}
+
+function ensureDailyState(user, now) {
+  const today = todayKey(now);
+  if (!user.daily) {
+    user.daily = createDailyState(today, 1);
+    return { newDayBonus: 25 };
+  }
+  if (user.daily.date !== today) {
+    const yesterday = todayKey(now - 86400000);
+    const nextStreak = user.daily.date === yesterday ? Math.min(7, (user.daily.streak || 1) + 1) : 1;
+    user.daily = createDailyState(today, nextStreak);
+    const bonus = 25 * nextStreak;
+    user.coins += bonus;
+    user.totalEarned += bonus;
+    return { newDayBonus: bonus, streak: nextStreak };
+  }
+  return { newDayBonus: 0 };
+}
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -82,9 +117,10 @@ function createInitialUser(userId, name, now) {
     basketValue: 0,
     feed: 15,
     chickens: { ryaba: 1, khokhlatka: 0, golden: 0 },
-    upgrades: { feederLevel: 1, dogLevel: 0, feedQualityLevel: 1 },
+    upgrades: { feederLevel: 1, dogLevel: 0, feedQualityLevel: 1, autoFeederLevel: 0 },
     referrals: [],
     referredBy: null,
+    daily: createDailyState(todayKey(now), 1),
     lastActiveAt: now,
   };
 }
@@ -102,7 +138,7 @@ function getFeederCapacity(level) {
 }
 
 function getPriceMult(user) {
-  const qualityBonus = 1 + (user.upgrades.feedQualityLevel - 1) * 0.2;
+  const qualityBonus = 1 + ((user.upgrades.feedQualityLevel || 1) - 1) * 0.2;
   const refBonus = 1 + (user.referrals?.length || 0) * 0.1;
   return qualityBonus * refBonus;
 }
@@ -170,7 +206,6 @@ export default {
       if (!rawUser) {
         user = createInitialUser(tgUser.id, tgUser.name, now);
 
-        // Реферальный код при первом входе
         const startParam = String(body.startParam || '');
         if (startParam.startsWith('ref_')) {
           const inviterId = startParam.replace('ref_', '').trim();
@@ -195,10 +230,13 @@ export default {
       } else {
         user = JSON.parse(rawUser);
         user.name = tgUser.name;
+        user.upgrades = { feederLevel: 1, dogLevel: 0, feedQualityLevel: 1, autoFeederLevel: 0, ...user.upgrades };
+        const dayInfo = ensureDailyState(user, now);
 
-        // Расчёт офлайн-прогресса (до 3 часов)
+        // Расчёт офлайн-прогресса (до 3 часов) если есть корм или куплена Авто-кормушка
         const elapsedSec = Math.min(10800, Math.max(0, Math.floor((now - (user.lastActiveAt || now)) / 1000)));
-        if (elapsedSec >= 60 && user.feed > 0) {
+        const hasAutoFeeder = (user.upgrades.autoFeederLevel || 0) > 0;
+        if (elapsedSec >= 60 && (user.feed > 0 || hasAutoFeeder)) {
           const mult = getPriceMult(user);
           let offlineEggs = 0;
           let offlineCoins = 0;
@@ -210,16 +248,21 @@ export default {
             offlineCoins += Math.round(produced * BREEDS[breedId].eggValue * mult);
           }
 
-          const feedUsed = Math.min(user.feed, Math.max(1, Math.floor(elapsedSec / 180)));
-          user.feed = Math.max(0, user.feed - feedUsed);
+          if (hasAutoFeeder) {
+            user.feed = getFeederCapacity(user.upgrades.feederLevel);
+          } else {
+            const feedUsed = Math.min(user.feed, Math.max(1, Math.floor(elapsedSec / 180)));
+            user.feed = Math.max(0, user.feed - feedUsed);
+          }
 
-          if (offlineEggs > 0) {
+          if (offlineEggs > 0 || dayInfo.newDayBonus > 0) {
             user.coins += offlineCoins;
             user.totalEarned += offlineCoins;
             offlineReport = {
               minutes: Math.floor(elapsedSec / 60),
               eggs: offlineEggs,
-              coins: offlineCoins,
+              coins: offlineCoins + (dayInfo.newDayBonus || 0),
+              streak: user.daily.streak,
             };
           }
         }
@@ -240,15 +283,14 @@ export default {
       }
 
       const user = JSON.parse(rawUser);
+      user.upgrades = { feederLevel: 1, dogLevel: 0, feedQualityLevel: 1, autoFeederLevel: 0, ...user.upgrades };
+      ensureDailyState(user, now);
+
       const delta = body.delta || {};
       const elapsedSec = Math.max(1, (now - (user.lastActiveAt || now)) / 1000);
       const totalChickens =
         (user.chickens.ryaba || 0) + (user.chickens.khokhlatka || 0) + (user.chickens.golden || 0);
 
-      // Базовый античит: проверяем адекватность собранных яиц и монет
-      const maxReasonableEggs = Math.max(15, Math.ceil((elapsedSec / 6) * Math.max(1, totalChickens) + 20));
-      const collected = Math.min(maxReasonableEggs, Math.max(0, Math.floor(delta.eggsCollected || 0)));
-      const sold = Math.min(user.basketEggs + collected, Math.max(0, Math.floor(delta.eggsSold || 0)));
       const foxes = Math.min(5, Math.max(0, Math.floor(delta.foxesChased || 0)));
       const feedBought = Math.min(10, Math.max(0, Math.floor(delta.feedBought || 0)));
 
@@ -261,33 +303,56 @@ export default {
         }
       }
 
-      // Начисление за прогон лисы
+      // Прогон лисы
       if (foxes > 0) {
         const foxBonus = foxes * 25;
         user.coins += foxBonus;
         user.totalEarned += foxBonus;
       }
 
-      // Сбор и продажа яиц
-      const avgEggVal = Math.round(
-        ((user.chickens.ryaba * 8 + user.chickens.khokhlatka * 20 + user.chickens.golden * 56) /
-          Math.max(1, totalChickens)) *
-          getPriceMult(user)
-      );
+      // Точный учёт собранных яиц по породам (с античит-лимитом)
+      const byBreed = delta.eggsByBreed || {};
+      const mult = getPriceMult(user);
+      let collectedCount = 0;
+      let collectedValue = 0;
 
-      user.basketEggs += collected;
-      user.basketValue += collected * avgEggVal;
+      for (const breedId of ['ryaba', 'khokhlatka', 'golden']) {
+        const owned = user.chickens[breedId] || 0;
+        const maxForBreed = Math.max(5, Math.ceil((elapsedSec / 6) * owned + 8));
+        const count = Math.min(maxForBreed, Math.max(0, Math.floor(byBreed[breedId] || 0)));
+        collectedCount += count;
+        collectedValue += Math.round(count * BREEDS[breedId].eggValue * mult);
+      }
 
+      user.basketEggs += collectedCount;
+      user.basketValue += collectedValue;
+
+      // Продажа яиц
+      const sold = Math.min(user.basketEggs, Math.max(0, Math.floor(delta.eggsSold || 0)));
       if (sold > 0 && user.basketEggs > 0) {
-        const actualSold = Math.min(user.basketEggs, sold);
-        const earned = Math.min(
-          Math.round(actualSold * 60 * getPriceMult(user)),
-          Math.max(0, Math.floor(delta.coinsEarned || actualSold * avgEggVal))
-        );
-        user.basketEggs -= actualSold;
-        user.basketValue = Math.max(0, user.basketValue - actualSold * avgEggVal);
+        const ratio = sold / user.basketEggs;
+        const earned = Math.round(user.basketValue * ratio);
+        user.basketEggs -= sold;
+        user.basketValue = Math.max(0, user.basketValue - earned);
         user.coins += earned;
         user.totalEarned += earned;
+      }
+
+      // Обновление прогресса ежедневных квестов
+      for (const q of user.daily.quests) {
+        if (q.id === 'collect_eggs') q.progress = Math.min(q.target, q.progress + collectedCount);
+        if (q.id === 'feed_coop') q.progress = Math.min(q.target, q.progress + feedBought);
+        if (q.id === 'chase_fox') q.progress = Math.min(q.target, q.progress + foxes);
+      }
+
+      // Забор награды за квест
+      if (body.claimQuestId) {
+        const q = user.daily.quests.find((item) => item.id === body.claimQuestId);
+        if (q && !q.claimed && q.progress >= q.target) {
+          q.claimed = true;
+          user.coins += q.reward;
+          user.totalEarned += q.reward;
+        }
       }
 
       // Покупки
@@ -295,9 +360,7 @@ export default {
       if (purchase && purchase.type === 'chicken' && BREEDS[purchase.id]) {
         const owned = user.chickens[purchase.id] || 0;
         const cost = getChickenCost(purchase.id, owned);
-        if (user.coins < cost) {
-          return jsonResponse({ error: 'Not enough coins' }, 400);
-        }
+        if (user.coins < cost) return jsonResponse({ error: 'Not enough coins' }, 400);
         user.coins -= cost;
         user.chickens[purchase.id] = owned + 1;
       } else if (purchase && purchase.type === 'upgrade') {
@@ -316,6 +379,11 @@ export default {
           if (user.coins < cost) return jsonResponse({ error: 'Not enough coins' }, 400);
           user.coins -= cost;
           user.upgrades.feedQualityLevel += 1;
+        } else if (purchase.id === 'autoFeeder' && user.upgrades.autoFeederLevel === 0) {
+          const cost = getUpgradeCost('autoFeeder', 0);
+          if (user.coins < cost) return jsonResponse({ error: 'Not enough coins' }, 400);
+          user.coins -= cost;
+          user.upgrades.autoFeederLevel = 1;
         }
       }
 
