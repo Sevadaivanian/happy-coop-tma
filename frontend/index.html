@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Куриный двор — Happy Coop</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="farm-canvas"></canvas>
+
+    <!-- Верхняя панель HUD -->
+    <header class="hud-top">
+      <div class="hud-stat coins" title="Монеты">
+        <span class="stat-icon">🪙</span>
+        <span id="hud-coins">0</span>
+      </div>
+      <div class="hud-stat eggs" title="Яйца в корзине">
+        <span class="stat-icon">🧺</span>
+        <span id="hud-eggs">0</span>
+      </div>
+      <div class="hud-stat feed" title="Корм в кормушке">
+        <span class="stat-icon">🌾</span>
+        <span id="hud-feed">0/20</span>
+      </div>
+    </header>
+
+    <!-- Плавающие быстрые кнопки -->
+    <div class="quick-actions">
+      <button id="btn-feed" class="action-pill feed-btn">🌾 Насыпать корм <small id="feed-cost">(5 🪙)</small></button>
+      <button id="btn-sell" class="action-pill sell-btn">💰 Продать яйца <small id="sell-value">(0 🪙)</small></button>
+    </div>
+
+    <!-- Подсказка событий -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Нижняя панель вкладок -->
+    <nav class="bottom-tabs">
+      <button class="tab-btn" data-tab="farm">
+        <span class="tab-ico">🐔</span>
+        <span class="tab-lbl">Ферма</span>
+      </button>
+      <button class="tab-btn" data-tab="leaderboard">
+        <span class="tab-ico">🏆</span>
+        <span class="tab-lbl">Топ фермеров</span>
+      </button>
+      <button class="tab-btn" data-tab="neighbors">
+        <span class="tab-ico">🤝</span>
+        <span class="tab-lbl">Соседи</span>
+      </button>
+    </nav>
+
+    <!-- Выдвижная полупрозрачная шторка -->
+    <section id="drawer" class="drawer hidden" aria-hidden="true">
+      <div class="drawer-header">
+        <h2 id="drawer-title">Ферма</h2>
+        <button id="btn-close-drawer" class="close-btn" aria-label="Закрыть">✕</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </section>
+
+    <!-- Модальное окно офлайн-прогресса -->
+    <div id="offline-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-emoji">🐓☀️</div>
+        <h2>С возвращением!</h2>
+        <p id="offline-text">Пока вас не было, ферма работала.</p>
+        <button id="btn-claim-offline" class="primary-btn">Забрать доход</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

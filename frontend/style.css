@@ -1,0 +1,351 @@
+:root {
+  --wood-dark: #4a2c18;
+  --wood-mid: #7c4d2b;
+  --wood-light: #b87a4b;
+  --cream: #fff8eb;
+  --grass-dark: #3b7a2a;
+  --gold: #f59e0b;
+  --gold-bright: #fde047;
+  --text-dark: #2d1a0d;
+  --glass: rgba(255, 248, 235, 0.9);
+  --shadow: 0 6px 20px rgba(32, 18, 8, 0.25);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #4d8c37;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text-dark);
+}
+
+#game-container {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+#farm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Верхний HUD */
+.hud-top {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-stat {
+  flex: 1;
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  border: 2px solid var(--wood-light);
+  border-radius: 16px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 800;
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+.hud-stat.coins {
+  border-color: var(--gold);
+}
+
+/* Быстрые действия */
+.quick-actions {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+}
+
+.action-pill {
+  flex: 1;
+  border: 2px solid var(--wood-dark);
+  border-radius: 16px;
+  padding: 10px 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--cream);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.1s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+}
+
+.action-pill:active {
+  transform: scale(0.96);
+}
+
+.action-pill small {
+  font-weight: 700;
+  opacity: 0.92;
+  font-size: 11px;
+}
+
+.feed-btn {
+  background: linear-gradient(180deg, #65a30d, #3f6212);
+}
+
+.sell-btn {
+  background: linear-gradient(180deg, #f59e0b, #b45309);
+}
+
+/* Toast */
+.toast {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(74, 44, 24, 0.9);
+  color: var(--cream);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  z-index: 15;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+
+/* Нижние вкладки */
+.bottom-tabs {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 6px 12px calc(env(safe-area-inset-bottom, 0px) + 8px);
+  background: linear-gradient(180deg, rgba(124, 77, 43, 0.92), rgba(74, 44, 24, 0.98));
+  border-top: 2px solid var(--wood-light);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  z-index: 20;
+}
+
+.tab-btn {
+  background: rgba(255, 248, 235, 0.14);
+  border: 1px solid rgba(255, 248, 235, 0.25);
+  border-radius: 12px;
+  padding: 6px 4px;
+  color: var(--cream);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: var(--cream);
+  color: var(--wood-dark);
+}
+
+.tab-ico {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.tab-lbl {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Шторка меню */
+.drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
+  max-height: 62dvh;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  border-top: 3px solid var(--wood-mid);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  z-index: 19;
+}
+
+.drawer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid rgba(124, 77, 43, 0.2);
+}
+
+.drawer-header h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--wood-dark);
+}
+
+.close-btn {
+  background: rgba(124, 77, 43, 0.15);
+  border: none;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--wood-dark);
+  cursor: pointer;
+}
+
+.drawer-body {
+  padding: 10px 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shop-item {
+  background: #fffdf7;
+  border: 2px solid #e7d5b8;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.shop-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shop-item-title {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.shop-item-desc {
+  font-size: 11px;
+  color: #6b4f35;
+}
+
+.buy-btn {
+  background: linear-gradient(180deg, #f59e0b, #d97706);
+  color: #fff;
+  border: 2px solid #92400e;
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.buy-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lb-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fffdf7;
+  border: 1px solid #e7d5b8;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.lb-row.me {
+  border: 2px solid var(--gold);
+  background: #fef3c7;
+}
+
+.primary-btn {
+  width: 100%;
+  background: linear-gradient(180deg, #65a30d, #3f6212);
+  color: #fff;
+  border: 2px solid #2d460d;
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Модальное окно */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 14, 6, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 40;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 340px;
+  background: var(--cream);
+  border: 3px solid var(--wood-mid);
+  border-radius: 20px;
+  padding: 20px;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.modal-emoji {
+  font-size: 40px;
+  margin-bottom: 6px;
+}
+
+.modal-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.modal-card p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: #5c4028;
+  line-height: 1.45;
+}

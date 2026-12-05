@@ -1,0 +1,10 @@
+name = "happy-coop-worker"
+main = "worker.js"
+compatibility_date = "2025-02-01"
+
+[vars]
+DEV_MODE = "false"
+
+[[kv_namespaces]]
+binding = "FARM_KV"
+id = "1b612801d54341458fbd4251b02d4d0e"
