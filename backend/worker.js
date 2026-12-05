@@ -12,7 +12,6 @@ const BREEDS = {
 
 const UPGRADE_BASE = {
   feeder: 75,
-  dog: 220,
   quality: 130,
   autoFeeder: 320,
 };
@@ -354,11 +353,6 @@ export default {
           if (user.coins < cost) return jsonResponse({ error: 'Not enough coins' }, 400);
           user.coins -= cost;
           user.upgrades.feederLevel += 1;
-        } else if (purchase.id === 'dog' && user.upgrades.dogLevel === 0) {
-          const cost = getUpgradeCost('dog', 0);
-          if (user.coins < cost) return jsonResponse({ error: 'Not enough coins' }, 400);
-          user.coins -= cost;
-          user.upgrades.dogLevel = 1;
         } else if (purchase.id === 'quality') {
           const cost = getUpgradeCost('quality', user.upgrades.feedQualityLevel);
           if (user.coins < cost) return jsonResponse({ error: 'Not enough coins' }, 400);

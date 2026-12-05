@@ -121,11 +121,6 @@ const UPGRADES = {
     desc: '+15 вместимости зерна за уровень',
     baseCost: 75,
   },
-  dog: {
-    name: 'Пёс Шарик (Охрана)',
-    desc: 'Охраняет загон и сам прогоняет Рыжую Лису',
-    baseCost: 220,
-  },
   quality: {
     name: 'Качество корма',
     desc: '+20% к цене продажи всех яиц за уровень',
@@ -524,69 +519,6 @@ class Fox {
   }
 }
 
-class Dog {
-  constructor(bounds) {
-    this.x = bounds.left + bounds.width * 0.5;
-    this.y = bounds.top + bounds.height * 0.7;
-    this.facing = 1;
-    this.phase = 0;
-    this.cooldown = 0;
-  }
-
-  update(dt, fox, bounds, onChaseFox) {
-    this.phase += dt * 10;
-    this.cooldown = Math.max(0, this.cooldown - dt);
-
-    if (fox && !fox.fleeing) {
-      const dx = fox.x - this.x;
-      const dy = fox.y - this.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 22) {
-        this.x += (dx / dist) * 145 * dt;
-        this.y += (dy / dist) * 145 * dt;
-        this.facing = dx > 0 ? 1 : -1;
-      } else if (this.cooldown <= 0) {
-        this.cooldown = 1.0;
-        onChaseFox(fox);
-      }
-    } else {
-      const cx = bounds.left + bounds.width * 0.5 + Math.cos(this.phase * 0.12) * 55;
-      const cy = bounds.top + bounds.height * 0.75 + Math.sin(this.phase * 0.12) * 28;
-      const dx = cx - this.x;
-      const dy = cy - this.y;
-      this.x += dx * dt * 1.5;
-      this.y += dy * dt * 1.5;
-      if (Math.abs(dx) > 1) this.facing = dx > 0 ? 1 : -1;
-    }
-  }
-
-  draw(ctx) {
-    ctx.save();
-    ctx.translate(this.x, this.y + Math.abs(Math.sin(this.phase)) * -2);
-    ctx.scale(this.facing, 1);
-
-    ctx.fillStyle = '#a16207';
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 13, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(11, -5, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#451a03';
-    ctx.beginPath();
-    ctx.ellipse(8, -4, 3, 5, 0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#111827';
-    ctx.beginPath();
-    ctx.arc(17, -5, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
 class HappyCoopGame {
   constructor() {
     this.canvas = document.getElementById('farm-canvas');
@@ -598,7 +530,6 @@ class HappyCoopGame {
     this.particles = [];
     this.texts = [];
     this.fox = null;
-    this.dog = null;
     this.nextFoxTimer = 45 + Math.random() * 40;
 
     this.pendingDelta = {
@@ -664,9 +595,6 @@ class HappyCoopGame {
     this.state = init.state;
 
     this.rebuildChickens();
-    if (this.state.upgrades.dogLevel > 0) {
-      this.dog = new Dog(this.bounds);
-    }
 
     if (init.offlineReport && init.offlineReport.coins > 0) {
       const modal = document.getElementById('offline-modal');
@@ -969,7 +897,6 @@ class HappyCoopGame {
         .join('');
 
       const feederCost = getUpgradeCost('feeder', this.state.upgrades.feederLevel);
-      const dogCost = getUpgradeCost('dog', this.state.upgrades.dogLevel);
       const qualCost = getUpgradeCost('quality', this.state.upgrades.feedQualityLevel);
       const autoFeederLevel = this.state.upgrades.autoFeederLevel || 0;
       const autoFeederCost = getUpgradeCost('autoFeeder', autoFeederLevel);
@@ -1010,15 +937,6 @@ class HappyCoopGame {
           </div>
           <button class="buy-btn" data-buy-upg="autoFeeder" ${autoFeederLevel >= 1 || this.state.coins < autoFeederCost ? 'disabled' : ''}>
             ${autoFeederLevel >= 1 ? 'Куплена ✅' : `${autoFeederCost} 🪙`}
-          </button>
-        </div>
-        <div class="shop-item">
-          <div class="shop-item-info">
-            <div class="shop-item-title">🐕 ${UPGRADES.dog.name} (Ур.${this.state.upgrades.dogLevel})</div>
-            <div class="shop-item-desc">${UPGRADES.dog.desc}</div>
-          </div>
-          <button class="buy-btn" data-buy-upg="dog" ${this.state.upgrades.dogLevel >= 1 || this.state.coins < dogCost ? 'disabled' : ''}>
-            ${this.state.upgrades.dogLevel >= 1 ? 'Куплен ✅' : `${dogCost} 🪙`}
           </button>
         </div>
         <div class="shop-item">
@@ -1120,13 +1038,6 @@ class HappyCoopGame {
       if (this.state.coins < cost) return;
       this.state.coins -= cost;
       this.state.upgrades.feederLevel += 1;
-    } else if (key === 'dog') {
-      if (this.state.upgrades.dogLevel >= 1) return;
-      const cost = getUpgradeCost('dog', 0);
-      if (this.state.coins < cost) return;
-      this.state.coins -= cost;
-      this.state.upgrades.dogLevel = 1;
-      this.dog = new Dog(this.bounds);
     } else if (key === 'quality') {
       const cost = getUpgradeCost('quality', this.state.upgrades.feedQualityLevel);
       if (this.state.coins < cost) return;
@@ -1161,27 +1072,6 @@ class HappyCoopGame {
   update(dt) {
     for (const c of this.chickens) {
       c.update(dt, this.bounds, this.troughPos, this);
-    }
-
-    if (this.dog) {
-      this.dog.update(dt, this.fox, this.bounds, (fox) => {
-        fox.hp = 0;
-        fox.fleeing = true;
-        fox.fleeDir = fox.x < window.innerWidth / 2 ? -1 : 1;
-        fox.facing = fox.fleeDir;
-        const bonus = 25;
-        this.state.coins += bonus;
-        this.state.totalEarned += bonus;
-        this.pendingDelta.foxesChased += 1;
-        this.pendingDelta.coinsEarned += bonus;
-        this.bumpQuest('chase_fox', 1);
-        for (let i = 0; i < 6; i++) this.particles.push(new Particle(fox.x, fox.y, '#f97316'));
-        this.texts.push(new FloatingText(this.dog.x, this.dog.y - 18, `🐕 Гав! +${bonus} 🪙`, '#fde047'));
-        hapticNotify('success');
-        sfx.coinSell();
-        this.updateHUD();
-        this.flushSync();
-      });
     }
 
     this.eggs = this.eggs.filter((egg) =>
@@ -1269,11 +1159,10 @@ class HappyCoopGame {
     // 4. Амбар и корзина
     this.drawBarnAndBasket(ctx);
 
-    // 5. Яйца, курицы, пёс, лиса
+    // 5. Яйца, курицы, лиса
     for (const egg of this.eggs) egg.draw(ctx);
     const sortedChickens = [...this.chickens].sort((a, b) => a.y - b.y);
     for (const c of sortedChickens) c.draw(ctx, timeSec, this.state.feed);
-    if (this.dog) this.dog.draw(ctx);
     if (this.fox) this.fox.draw(ctx);
 
     // 6. Смена дня и ночи (90-секундный цикл) + свет фонаря и светлячки ночью
