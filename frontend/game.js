@@ -308,8 +308,8 @@ class Chicken {
     // Если голодна и в кормушке есть зерно — бежит есть
     if (this.hunger < 40 && game.state.feed > 0 && this.state !== 'eat') {
       this.state = 'eat';
-      this.targetX = troughPos.x + (Math.random() - 0.5) * 56;
-      this.targetY = troughPos.y + 26;
+      this.targetX = troughPos.x + (Math.random() - 0.5) * 36;
+      this.targetY = troughPos.y + 20;
     }
 
     const dx = this.targetX - this.x;
@@ -769,11 +769,11 @@ class HappyCoopGame {
       return;
     }
 
-    // Тап строго по прямоугольнику кормушки (96x28)
+    // Тап строго по прямоугольнику кормушки (64x20)
     if (
       isTap &&
-      Math.abs(px - this.troughPos.x) <= 48 &&
-      Math.abs(py - this.troughPos.y) <= 14
+      Math.abs(px - this.troughPos.x) <= 32 &&
+      Math.abs(py - this.troughPos.y) <= 10
     ) {
       this.onRefillFeed();
       return;
@@ -1325,14 +1325,14 @@ class HappyCoopGame {
     ctx.strokeStyle = '#3b1f0e';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x - 48, y - 12, 96, 24, 6);
+    ctx.roundRect(x - 32, y - 8, 64, 16, 5);
     ctx.fill();
     ctx.stroke();
 
     if (ratio > 0) {
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.roundRect(x - 42, y - 7, 84 * ratio, 14, 4);
+      ctx.roundRect(x - 28, y - 5, 56 * ratio, 10, 3);
       ctx.fill();
     }
     ctx.restore();
