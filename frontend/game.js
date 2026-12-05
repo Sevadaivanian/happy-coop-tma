@@ -769,14 +769,24 @@ class HappyCoopGame {
       return;
     }
 
-    // Тап по кормушке
-    if (isTap && Math.hypot(px - this.troughPos.x, py - this.troughPos.y) < 48) {
+    // Тап строго по прямоугольнику кормушки (96x28)
+    if (
+      isTap &&
+      Math.abs(px - this.troughPos.x) <= 48 &&
+      Math.abs(py - this.troughPos.y) <= 14
+    ) {
       this.onRefillFeed();
       return;
     }
 
-    // Тап по корзине/амбару
-    if (isTap && Math.hypot(px - this.basketPos.x, py - this.basketPos.y) < 44) {
+    // Тап строго по амбару и корзине
+    if (
+      isTap &&
+      px >= this.basketPos.x - 29 &&
+      px <= this.basketPos.x + 29 &&
+      py >= this.basketPos.y - 64 &&
+      py <= this.basketPos.y + 16
+    ) {
       this.onSellEggs();
       return;
     }
