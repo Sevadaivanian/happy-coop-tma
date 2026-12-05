@@ -122,8 +122,8 @@ const UPGRADES = {
     baseCost: 75,
   },
   dog: {
-    name: 'Пёс Шарик (Авто-сбор)',
-    desc: 'Бегает по загону и сам собирает яйца',
+    name: 'Пёс Шарик (Охрана)',
+    desc: 'Охраняет загон и сам прогоняет Рыжую Лису',
     baseCost: 220,
   },
   quality: {
@@ -530,25 +530,24 @@ class Dog {
     this.y = bounds.top + bounds.height * 0.7;
     this.facing = 1;
     this.phase = 0;
-    this.cooldown = 1.5;
+    this.cooldown = 0;
   }
 
-  update(dt, eggs, bounds, onAutoCollect) {
+  update(dt, fox, bounds, onChaseFox) {
     this.phase += dt * 10;
     this.cooldown = Math.max(0, this.cooldown - dt);
 
-    const target = eggs.find((e) => !e.collecting);
-    if (target) {
-      const dx = target.x - this.x;
-      const dy = target.y - this.y;
+    if (fox && !fox.fleeing) {
+      const dx = fox.x - this.x;
+      const dy = fox.y - this.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 14) {
-        this.x += (dx / dist) * 115 * dt;
-        this.y += (dy / dist) * 115 * dt;
+      if (dist > 22) {
+        this.x += (dx / dist) * 145 * dt;
+        this.y += (dy / dist) * 145 * dt;
         this.facing = dx > 0 ? 1 : -1;
       } else if (this.cooldown <= 0) {
-        this.cooldown = 1.2;
-        onAutoCollect(target);
+        this.cooldown = 1.0;
+        onChaseFox(fox);
       }
     } else {
       const cx = bounds.left + bounds.width * 0.5 + Math.cos(this.phase * 0.12) * 55;
@@ -1165,7 +1164,24 @@ class HappyCoopGame {
     }
 
     if (this.dog) {
-      this.dog.update(dt, this.eggs, this.bounds, (egg) => this.collectEgg(egg));
+      this.dog.update(dt, this.fox, this.bounds, (fox) => {
+        fox.hp = 0;
+        fox.fleeing = true;
+        fox.fleeDir = fox.x < window.innerWidth / 2 ? -1 : 1;
+        fox.facing = fox.fleeDir;
+        const bonus = 25;
+        this.state.coins += bonus;
+        this.state.totalEarned += bonus;
+        this.pendingDelta.foxesChased += 1;
+        this.pendingDelta.coinsEarned += bonus;
+        this.bumpQuest('chase_fox', 1);
+        for (let i = 0; i < 6; i++) this.particles.push(new Particle(fox.x, fox.y, '#f97316'));
+        this.texts.push(new FloatingText(this.dog.x, this.dog.y - 18, `🐕 Гав! +${bonus} 🪙`, '#fde047'));
+        hapticNotify('success');
+        sfx.coinSell();
+        this.updateHUD();
+        this.flushSync();
+      });
     }
 
     this.eggs = this.eggs.filter((egg) =>
