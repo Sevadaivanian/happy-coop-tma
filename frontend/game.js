@@ -673,7 +673,7 @@ class HappyCoopGame {
   handleCanvasPointer(px, py, isTap) {
     if (!this.state) return;
 
-    // Тап по Лисе
+    // 1. Тап по Лисе (приоритет 1)
     if (isTap && this.fox && !this.fox.fleeing && Math.hypot(px - this.fox.x, py - this.fox.y) < 34) {
       this.fox.hp -= 1;
       haptic('heavy');
@@ -696,7 +696,17 @@ class HappyCoopGame {
       return;
     }
 
-    // Тап строго по прямоугольнику кормушки (64x20)
+    // 2. Сбор яиц тапом или свайпом (приоритет выше амбара и кормушки, чтобы яйца возле них не застревали)
+    let collectedAnyEgg = false;
+    for (const egg of this.eggs) {
+      if (!egg.collecting && Math.hypot(px - egg.x, py - egg.y) < 34) {
+        this.collectEgg(egg);
+        collectedAnyEgg = true;
+      }
+    }
+    if (collectedAnyEgg) return;
+
+    // 3. Тап строго по прямоугольнику кормушки (64x20)
     if (
       isTap &&
       Math.abs(px - this.troughPos.x) <= 32 &&
@@ -706,7 +716,7 @@ class HappyCoopGame {
       return;
     }
 
-    // Тап строго по амбару и корзине
+    // 4. Тап строго по амбару и корзине
     if (
       isTap &&
       px >= this.basketPos.x - 29 &&
@@ -715,14 +725,6 @@ class HappyCoopGame {
       py <= this.basketPos.y + 16
     ) {
       this.onSellEggs();
-      return;
-    }
-
-    // Сбор яиц тапом или свайпом
-    for (const egg of this.eggs) {
-      if (!egg.collecting && Math.hypot(px - egg.x, py - egg.y) < 34) {
-        this.collectEgg(egg);
-      }
     }
   }
 
@@ -735,9 +737,19 @@ class HappyCoopGame {
 
   spawnEgg(x, y, breedId) {
     if (this.eggs.length >= 28) return;
+    // Сдвигаем яйцо подальше от амбара и кормушки, чтобы оно не перекрывалось с ними
+    let ex = x;
+    let ey = y;
+    if (Math.hypot(ex - this.basketPos.x, ey - this.basketPos.y) < 58) {
+      ex = Math.min(ex, this.basketPos.x - 62);
+      ey = Math.min(ey, this.basketPos.y - 52);
+    }
+    if (Math.hypot(ex - this.troughPos.x, ey - this.troughPos.y) < 38) {
+      ey = this.troughPos.y + 38;
+    }
     const mult = this.getPriceMultiplier();
     const val = Math.round(BREEDS[breedId].eggValue * mult);
-    this.eggs.push(new Egg(x, y, breedId, val));
+    this.eggs.push(new Egg(ex, ey, breedId, val));
   }
 
   getPriceMultiplier() {
