@@ -233,38 +233,12 @@ export default {
         user.upgrades = { feederLevel: 1, dogLevel: 0, feedQualityLevel: 1, autoFeederLevel: 0, ...user.upgrades };
         const dayInfo = ensureDailyState(user, now);
 
-        // Расчёт офлайн-прогресса (до 3 часов) если есть корм или куплена Авто-кормушка
-        const elapsedSec = Math.min(10800, Math.max(0, Math.floor((now - (user.lastActiveAt || now)) / 1000)));
-        const hasAutoFeeder = (user.upgrades.autoFeederLevel || 0) > 0;
-        if (elapsedSec >= 60 && (user.feed > 0 || hasAutoFeeder)) {
-          const mult = getPriceMult(user);
-          let offlineEggs = 0;
-          let offlineCoins = 0;
-
-          for (const [breedId, count] of Object.entries(user.chickens)) {
-            if (!count || !BREEDS[breedId]) continue;
-            const produced = Math.floor((elapsedSec / (BREEDS[breedId].layInterval * 2.2)) * count);
-            offlineEggs += produced;
-            offlineCoins += Math.round(produced * BREEDS[breedId].eggValue * mult);
-          }
-
-          if (hasAutoFeeder) {
-            user.feed = getFeederCapacity(user.upgrades.feederLevel);
-          } else {
-            const feedUsed = Math.min(user.feed, Math.max(1, Math.floor(elapsedSec / 180)));
-            user.feed = Math.max(0, user.feed - feedUsed);
-          }
-
-          if (offlineEggs > 0 || dayInfo.newDayBonus > 0) {
-            user.coins += offlineCoins;
-            user.totalEarned += offlineCoins;
-            offlineReport = {
-              minutes: Math.floor(elapsedSec / 60),
-              eggs: offlineEggs,
-              coins: offlineCoins + (dayInfo.newDayBonus || 0),
-              streak: user.daily.streak,
-            };
-          }
+        // Ферма работает только онлайн; награда при входе выдаётся только за новый день серии
+        if (dayInfo.newDayBonus > 0) {
+          offlineReport = {
+            streak: user.daily.streak,
+            coins: dayInfo.newDayBonus,
+          };
         }
       }
 

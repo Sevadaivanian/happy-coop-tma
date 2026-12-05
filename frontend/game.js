@@ -133,7 +133,7 @@ const UPGRADES = {
   },
   autoFeeder: {
     name: 'Авто-кормушка',
-    desc: 'Автоматически пополняет зерно в офлайне',
+    desc: 'Автоматически наполняет кормушку, когда зерно кончается',
     baseCost: 320,
   },
 };
@@ -669,10 +669,10 @@ class HappyCoopGame {
       this.dog = new Dog(this.bounds);
     }
 
-    if (init.offlineReport && (init.offlineReport.eggs > 0 || init.offlineReport.coins > 0)) {
+    if (init.offlineReport && init.offlineReport.coins > 0) {
       const modal = document.getElementById('offline-modal');
       const txt = document.getElementById('offline-text');
-      txt.textContent = `Пока вас не было (${init.offlineReport.minutes} мин.), ферма принесла ${init.offlineReport.eggs} яиц и +${init.offlineReport.coins} 🪙!`;
+      txt.textContent = `Новый день на ферме! Серия входов: ${init.offlineReport.streak} дн. Бонус: +${init.offlineReport.coins} 🪙!`;
       modal.classList.remove('hidden');
       document.getElementById('btn-claim-offline').onclick = () => {
         modal.classList.add('hidden');
@@ -821,6 +821,10 @@ class HappyCoopGame {
 
   consumeFeed(amount) {
     this.state.feed = Math.max(0, this.state.feed - amount);
+    if (this.state.feed === 0 && (this.state.upgrades.autoFeederLevel || 0) > 0) {
+      this.onRefillFeed();
+      return;
+    }
     this.updateHUD();
   }
 
